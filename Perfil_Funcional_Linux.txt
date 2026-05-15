@@ -1,0 +1,167 @@
+awk '
+BEGIN {
+  while ((getline < "TOP100_biologico_con_ORFs_NTPCTGIF.txt") > 0) {
+    ids[$1]=1
+  }
+}
+/^>/ {
+  keep = 0
+  for (id in ids) {
+    if (index($0, id)) keep=1
+  }
+}
+keep { print }
+' /drives/c/Users/labneurofisiologia/Desktop/R/OBJETIVO_2/ANALISIS_EXPRESION_DIFERENCIAL/PERFIL_FUNCIONAL/PFAM/03.Vane_coassembly.faa \
+> NTPCTGIF_TOP100.faa
+
+
+awk '
+BEGIN {
+  while ((getline < "TEASTGIF_TOP100_biologico_con_ORFs.txt") > 0) {
+    ids[$1]=1
+  }
+}
+/^>/ {
+  keep = 0
+  for (id in ids) {
+    if (index($0, id)) keep=1
+  }
+}
+keep { print }
+' /drives/c/Users/labneurofisiologia/Desktop/R/OBJETIVO_2/ANALISIS_EXPRESION_DIFERENCIAL/PERFIL_FUNCIONAL/03.Vane_coassembly.faa \
+> TEASTGIF_TOP100.faa
+
+
+
+awk '
+BEGIN {
+  while ((getline < "TEACTGIF_TOP100_biologico_con_ORFs.txt") > 0) {
+    ids[$1]=1
+  }
+}
+/^>/ {
+  keep = 0
+  for (id in ids) {
+    if (index($0, id)) keep=1
+  }
+}
+keep { print }
+' /drives/c/Users/labneurofisiologia/Desktop/R/OBJETIVO_2/ANALISIS_EXPRESION_DIFERENCIAL/PERFIL_FUNCIONAL/03.Vane_coassembly.faa \
+> TEACTGIF_TOP100.faa
+
+
+
+
+____________________________________________________________________________
+
+FILTRAR ORF MAS LARGO POR CADA COG/KEGG
+____________________________________________________________________________
+
+
+awk '
+/^>/ {
+  if (seq) print id "\t" length(seq)
+  id=substr($1,2)
+  seq=""
+  next
+}
+{
+  seq=seq$0
+}
+END {
+  if (seq) print id "\t" length(seq)
+}
+' TEASTGIF_TOP100.faa > orf_lengths_TEASTGIF.txt
+
+______________________________________________________________________________
+
+awk '
+NR==FNR && NR>1 { cog[$1]=$2; next }
+{
+  orf=$1
+  len=$2
+  print orf "\t" len "\t" cog[orf]
+}
+' TOP100_biologico_con_ORFs_TEASTGIF.txt orf_lengths_TEASTGIF.txt \
+> orf_length_COG_TEASTGIF.txt
+
+_____________________________________________________________________________
+
+awk '
+NR==1 { next }   # saltar header
+{
+  orf = $1
+  len = $2
+  cog = $3
+
+  if (!(cog in maxlen) || len > maxlen[cog]) {
+    maxlen[cog] = len
+    best_orf[cog] = orf
+  }
+}
+END {
+  for (cog in best_orf) {
+    print best_orf[cog] "\t" maxlen[cog] "\t" cog
+  }
+}
+' orf_length_COG_TEASTGIF.txt > ORF_mas_largo_por_COG_TEASTGIF.txt
+
+
+___________________________________________________________________________
+
+cut -f1 ORF_mas_largo_por_COG_TEASTGIF.txt > ORFs_finales_TEASTGIF.txt
+
+___________________________________________________________________________
+
+awk '
+BEGIN {
+  while ((getline < "ORFs_finales_TEASTGIF.txt") > 0) {
+    ids[$1] = 1
+  }
+}
+{
+  if ($0 ~ /^>/) {
+    header = substr($0, 2)
+    sub(/ .*/, "", header)
+    keep = (header in ids)
+  }
+  if (keep) print
+}
+' 03.Vane_coassembly.faa > InterProScan_TOP100_COG_TEASTGIF.faa
+
+
+
+----------------------------------------------------------------------------
+PREPARAR ARCHIVOS TSV DE INTERPROSCAN PARA WEGO
+----------------------------------------------------------------------------
+
+awk -F'\t' '
+{
+  protein = $1
+  for (i = 1; i <= NF; i++) {
+    while (match($i, /GO:[0-9]+/)) {
+      print protein "\t" substr($i, RSTART, RLENGTH)
+      $i = substr($i, RSTART + RLENGTH)
+    }
+  }
+}
+' iprscan5_NTPCTGIF_PFAM.tsv > WEGO_raw_NTPCTGIF_PFAM.txt
+
+____________________________________________________________________________
+
+sort -u WEGO_raw_NTPCTGIF_KEGG.txt > WEGO_input_NTPCTGIF_KEGG.txt
+
+____________________________________________________________________________
+
+awk '
+{
+  if (!seen[$1]++) {
+    gene++
+    map[$1]="gene"gene
+  }
+  print map[$1] "\t" $2
+}' WEGO_input_NTPCTGIF_KEGG.txt > WEGO_input_simple_NTPCTGIF_KEGG.txt
+
+
+
+

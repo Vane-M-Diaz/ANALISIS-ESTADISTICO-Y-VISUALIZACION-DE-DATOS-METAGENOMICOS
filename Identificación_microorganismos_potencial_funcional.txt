@@ -1,0 +1,359 @@
+DIAMOND
+
+for file in bsh_fa/*.faa; do   diamond blastp     -q "$file"     -d diamond_db/vfdb     -o "results/$(basename "$file" .faa).m8"     --outfmt 6 qseqid sseqid stitle pident evalue length bitscore     --sensitive     --evalue 1e-5     --id 40 --query-cover 70 --subject-cover 70 --threads 16; done
+
+
+echo -e "MAG\tHits\tEstado" > resumen_hits.tsv
+
+
+for file in *.m8; do     hits=$(wc -l < "$file");      if [ "$hits" -gt 0 ]; then         estado="Positivo";     else         estado="Negativo";     fi;      echo -e "${file%.m8}\t$hits\t$estado" >> resumen_hits.tsv; done
+
+
+cut -f3 *.m8 | sort | uniq -c | sort -nr > genes_virulencia_resumen.txt
+
+
+echo -e "MAG\tGen_VFDB" > genes_por_MAG.tsv
+
+
+for file in *.m8; do     mag=${file%.m8};      awk -v mag="$mag" '{
+        print mag "\t" $3
+    }' "$file";  done >> genes_por_MAG.tsv
+
+
+awk '$3=="Positivo"' resumen_hits.tsv | wc -l
+
+
+cut -f3 *.m8 | sort | uniq -c | sort -nr | head
+
+
+grep -hi "toxin" *.m8 | wc -l
+
+
+grep -ho " - [^(]* (VFC[0-9]*)" *.m8 | sort | uniq -c | sort -nr > categorias_vfdb.txt
+
+
+column -t categorias_vfdb.txt | head -30
+
+
+echo -e "Hits\tCategoria" > categorias_vfdb1.tsv
+
+
+grep -ho " - [^(]* (VFC[0-9]*)" *.m8 | sort | uniq -c | sort -nr | sed 's/^ *//' | awk '{
+    count=$1
+    $1=""
+    sub(/^ /,"")
+    print count "\t" $0
+}' >> categorias_vfdb1.tsv
+
+
+column -t categorias_vfdb1.tsv | head
+
+
+-------------------------------------------------------------------
+
+python3 - <<'PY'                              
+import glob
+import re
+from collections import defaultdict
+import pandas as pd
+
+# Diccionario:
+# MAG -> categoria -> conteo
+data = defaultdict(lambda: defaultdict(int))
+
+for file in glob.glob("*.m8"):
+
+    mag = file.replace(".m8", "")
+
+    with open(file) as f:
+        for line in f:
+
+            cols = line.strip().split("\t")
+
+            if len(cols) < 3:
+                continue
+
+            stitle = cols[2]
+
+            # Extraer categoría VFDB
+            match = re.search(r'-\s(.+?)\s\(VFC', stitle)
+
+            if match:
+                categoria = match.group(1).strip()
+
+                data[mag][categoria] += 1
+
+# Crear dataframe
+df = pd.DataFrame(data).fillna(0).astype(int).T
+
+# Ordenar columnas por abundancia
+df = df[df.sum().sort_values(ascending=False).index]
+
+# Guardar
+df.to_csv("matriz_categorias_VFDB.tsv", sep="\t")
+
+print(df.head())
+print("\nArchivo guardado: matriz_categorias_VFDB.tsv")
+PY
+
+
+------------------------------------------------------------------------
+
+awk -F'\t' '                                  
+NR==1 {
+    for(i=1;i<=NF;i++){
+        if($i=="Exotoxin") col=i
+    }
+}
+NR>1 && $col > 0 {
+    print $1, $col
+}
+' matriz_categorias_VFDB.tsv
+
+-----------------------------------------------------------------------
+
+awk -F'\t' '                                  
+BEGIN{OFS="\t"}
+                       
+NR==1 {                         
+    for(i=1;i<=NF;i++){
+        if($i=="Exotoxin") col=i
+    }             
+    print         
+}
+                            
+NR>1 && $col == 0 {
+    print
+}
+' matriz_categorias_VFDB.tsv > matriz_sin_exotoxin.tsv
+
+---------------------------------------------------------------------
+
+wc -l matriz_categorias_VFDB.tsv             
+
+
+wc -l matriz_sin_exotoxin.tsv           
+
+
+
+
+
+
+AMRFINDER
+
+
+mkdir -p ../amrfinder_results
+
+
+for file in *.faa; do     base=$(basename "$file" .faa);      amrfinder         -p "$file"         -o "../amrfinder_results/${base}.tsv"         --threads 16         --plus;  done
+
+
+amrfinder -u
+
+
+awk 'FNR>1' *.tsv | wc -l
+
+
+awk 'FNR>1' *.tsv | column -t | less -S
+
+
+awk -F'\t' 'FNR>1 {print $2}' *.tsv | sort | uniq -c | sort -nr
+
+awk -F'\t' 'FNR>1 {print $7}' *.tsv | sort | uniq -c | sort -nr
+
+awk -F'\t' 'FNR>1 {print $8}' *.tsv | sort | uniq -c | sort -nr
+
+
+for file in *.tsv; do     hits=$(awk 'END{print NR-1}' "$file");      if [ "$hits" -gt 0 ]; then         echo "$file : $hits";     fi; done
+
+-----------------------------------------------------------------------
+
+python3 - <<'PY'
+import glob
+from collections import defaultdict
+import pandas as pd
+
+# MAG -> clase -> conteo
+data = defaultdict(lambda: defaultdict(int))
+
+for file in glob.glob("*.tsv"):
+
+    # Ignorar matrices previas
+    if file.startswith("matriz"):
+        continue
+
+    mag = file.replace(".tsv", "")
+
+    with open(file) as f:
+
+        header = next(f)
+
+        for line in f:
+
+            cols = line.strip().split("\t")
+
+            if len(cols) < 7:
+                continue
+
+            clase = cols[6].strip()
+
+            # Ignorar vacíos o basura
+            if clase in ["", "0", "1"]:
+                continue
+
+            data[mag][clase] += 1
+
+# Crear dataframe
+df = pd.DataFrame(data).fillna(0).astype(int).T
+
+# Ordenar columnas
+df = df[df.sum().sort_values(ascending=False).index]
+
+# Guardar limpio
+df.to_csv("matriz_AMR_clases_limpia.tsv", sep="\t")
+df.to_excel("matriz_AMR_clases_limpia.xlsx")
+
+print(df)
+
+print("\nArchivos generados:")
+print("matriz_AMR_clases_limpia.tsv")
+print("matriz_AMR_clases_limpia.xlsx")
+
+PY
+
+-----------------------------------------------------------------
+
+
+GENES RELEVANTES
+___________________________________________
+
+python3 - <<'PY'
+
+import pandas as pd
+import glob
+
+resumen = []
+
+for file in glob.glob("Vane*.tsv"):
+
+    mag = file.replace(".tsv", "")
+
+    df = pd.read_csv(
+        file,
+        sep="\t",
+        comment="#",
+        header=None
+    )
+
+    # Extraer genes
+    genes = df[6].dropna().unique()
+
+    resumen.append({
+        "MAG": mag,
+        "Genes_relevantes": ", ".join(genes)
+    })
+
+# Crear dataframe
+resumen_df = pd.DataFrame(resumen)
+
+# Guardar archivos
+resumen_df.to_csv(
+    "Resumen_MAGs_genes.tsv",
+    sep="\t",
+    index=False
+)
+
+resumen_df.to_excel(
+    "Resumen_MAGs_genes.xlsx",
+    index=False
+)
+
+print(resumen_df)
+
+PY
+
+
+
+
+CATEGORIAS FUNCIONALES DE ESOS GENES
+----------------------------------------------------------
+
+python3 - <<'PY'
+
+import pandas as pd
+
+# Leer tabla resumen
+df = pd.read_csv("Resumen_MAGs_genes.tsv", sep="\t")
+
+# Diccionario funcional
+funciones = {
+
+    "ackA": "Metabolismo energético",
+    "pta": "Metabolismo energético",
+    "gndA": "Metabolismo energético",
+
+    "osmC": "Respuesta al estrés",
+    "trxA": "Respuesta al estrés",
+    "clpX": "Respuesta al estrés",
+    "nhaA": "Respuesta al estrés",
+
+    "mutS": "Reparación genética",
+    "mutL": "Reparación genética",
+    "uvrA": "Reparación genética",
+
+    "marR": "Regulación genética",
+    "gntR": "Regulación genética",
+    "lexA": "Regulación genética",
+
+    "oppA": "Transporte y captación",
+    "ugpA": "Transporte y captación",
+    "nikD": "Transporte y captación",
+
+    "argG": "Metabolismo aminoacídico",
+    "argF": "Metabolismo aminoacídico",
+    "argB": "Metabolismo aminoacídico",
+    "ilvA": "Metabolismo aminoacídico",
+
+    "bsh": "Adaptación intestinal"
+}
+
+resultado = []
+
+for i, row in df.iterrows():
+
+    mag = row["MAG"]
+
+    genes = row["Genes_relevantes"].split(", ")
+
+    categorias = {}
+
+    for gen in genes:
+
+        categoria = funciones.get(gen)
+
+        if categoria:
+
+            categorias.setdefault(categoria, []).append(gen)
+
+    resultado.append({
+        "MAG": mag,
+        "Categorias_funcionales": " | ".join(
+            [f"{k}: {', '.join(v)}" for k, v in categorias.items()]
+        )
+    })
+
+# Crear dataframe final
+out = pd.DataFrame(resultado)
+
+# Guardar
+out.to_csv("MAGs_funciones.tsv", sep="\t", index=False)
+out.to_excel("MAGs_funciones.xlsx", index=False)
+
+print(out)
+
+PY
+
+
+
+
+
