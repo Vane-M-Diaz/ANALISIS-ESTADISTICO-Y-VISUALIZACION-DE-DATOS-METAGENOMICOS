@@ -102,41 +102,68 @@ ggsave("C:/Users/labneurofisiologia/Desktop/R/OBJETIVO_1/GENERO_GLOBAL/Top20_Gen
 # ================================================================
 # GRAFICA 2: 20 géneros más abundantes, coloreados por Phylum
 # ================================================================
-p2 <- ggplot(top20, aes(x = Genus, y = Porcentaje, fill = Phylum)) +
+
+# Ordenar de mayor a menor abundancia
+top20 <- top20 %>%
+  arrange(desc(Total))
+
+# Definir orden de los factores
+top20$Genus <- factor(
+  top20$Genus,
+  levels = rev(top20$Genus)
+)
+
+# Etiquetas en cursiva
+top20$Genus_label <- paste0("italic('", top20$Genus, "')")
+
+# Gráfico
+p2 <- ggplot(top20,
+             aes(x = Genus,
+                 y = Porcentaje,
+                 fill = Phylum)) +
+  
   geom_bar(stat = "identity") +
+  
   coord_flip() +
+  
+  scale_x_discrete(
+    labels = function(x)
+      parse(text = top20$Genus_label[
+        match(x, top20$Genus)
+      ])
+  ) +
+  
   theme_minimal(base_size = 12) +
+  
   labs(
     title = "20 géneros más abundantes por Phylum",
     x = "Género",
     y = "Porcentaje relativo (%)",
     fill = "Phylum"
   ) +
+  
   theme(
-    plot.title = element_text(hjust = 0.5, face = "bold"),
-    axis.text.y = element_text(size = 10)
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold"
+    ),
+    axis.text.y = element_text(size = 10),
+    legend.position = "right"
   )
 
+# Mostrar gráfico
 print(p2)
 
-p2 <- ggplot(top20, aes(x = Genus, y = Porcentaje, fill = Phylum)) +
-  geom_bar(stat = "identity") +
-  coord_flip() +
-  theme_minimal(base_size = 12) +
-  scale_x_discrete(labels = function(x) parse(text = top20$Genus_label)) +
-  labs(
-    title = "20 géneros más abundantes por Phylum",
-    x = "Género",
-    y = "Porcentaje relativo (%)",
-    fill = "Phylum"
-  ) +
-  theme(
-    plot.title = element_text(hjust = 0.5, face = "bold"),
-    axis.text.y = element_text(size = 10)
-  )
+# Guardar imagen
+ggsave(
+  "C:/Users/labneurofisiologia/Desktop/R/OBJETIVO_1/GENERO_GLOBAL/Top20_Generos_por_Phylum.png",
+  plot = p2,
+  width = 8,
+  height = 6,
+  dpi = 300
+)
 
-ggsave("C:/Users/labneurofisiologia/Desktop/R/OBJETIVO_1/GENERO_GLOBAL/Top20_Generos_por_Phylum1.png",
-       plot = p2, width = 8, height = 6, dpi = 300)
+cat("🌈 Gráfica guardada correctamente\n")
 
 cat("🌈 Gráfica 2 guardada como 'Top20_Generos_por_Phylum.png'\n")
 
